@@ -8,9 +8,6 @@ const [pkgText, engineText, uiText] = await Promise.all([
 ]);
 const pkg = JSON.parse(pkgText);
 if (CONFIG.version !== pkg.version) throw new Error('Package and engine versions differ.');
-if (pkg.author !== CONFIG.publisher || pkg.homepage !== `https://${CONFIG.publisher}`) {
-  throw new Error('Package and userscript publisher metadata differ.');
-}
 
 function bundleSource(source) {
   return source.replace(/\r\n/g, '\n')
@@ -21,12 +18,10 @@ function bundleSource(source) {
 
 const header = `// ==UserScript==
 // @name         ${CONFIG.name}
-// @name:fr      ${CONFIG.name} — Déplacement de conversations ChatGPT
 // @namespace    ${pkg.homepage}
 // @homepageURL  ${pkg.homepage}
 // @version      ${CONFIG.version}
 // @description  Preview and move ChatGPT conversations between projects or back to general history.
-// @description:fr  Prévisualisez et déplacez des conversations ChatGPT entre projets ou vers l’historique général.
 // @author       ${pkg.author}
 // @license      MIT
 // @match        https://chatgpt.com/*

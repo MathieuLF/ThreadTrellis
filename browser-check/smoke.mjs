@@ -9,6 +9,10 @@ const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const projectDirectory = path.resolve(testDirectory, '..');
 const distDirectory = path.join(projectDirectory, 'dist');
 const screenshotDirectory = process.env.THREADTRELLIS_SCREENSHOTS;
+const screenshotOptions = {
+  omitBackground: true,
+  style: 'main { visibility: hidden } #panel { box-shadow: none !important }',
+};
 let origin;
 let bundle;
 const sourceProject = 'g-p-11111111111111111111111111111111';
@@ -38,7 +42,7 @@ function conversation() {
   return {
     id: conversationId,
     conversation_id: conversationId,
-    title: 'Notes de recherche',
+    title: 'Research notes',
     gizmo_id: currentProject,
     is_archived: false,
     mapping: {
@@ -84,7 +88,7 @@ const server = createServer(async (request, response) => {
 
   if (request.method === 'GET' && url.pathname === '/') {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    response.end('<!doctype html><html lang="fr"><meta charset="utf-8"><link rel="icon" href="data:,"><title>Local userscript smoke test</title><body><main>Mock ChatGPT</main><script src="/userscript.js"></script></body></html>');
+    response.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Local userscript smoke test</title><body><main>Mock ChatGPT</main><script src="/userscript.js"></script></body></html>');
     return;
   }
   if (request.method === 'GET' && url.pathname === '/userscript.js') {
@@ -99,7 +103,7 @@ const server = createServer(async (request, response) => {
   if (request.method === 'GET' && url.pathname === '/backend-api/gizmos/snorlax/sidebar') {
     json(response, {
       items: [
-        { gizmo: { gizmo: { id: sourceProject, display: { name: 'Recherche' } } } },
+        { gizmo: { gizmo: { id: sourceProject, display: { name: 'Research' } } } },
         { gizmo: { gizmo: { id: destinationProject, display: { name: 'Documentation' } } } },
       ],
       cursor: null,
@@ -110,7 +114,7 @@ const server = createServer(async (request, response) => {
     json(response, {
       items: currentProject === sourceProject ? [{
         id: conversationId,
-        title: 'Notes de recherche',
+        title: 'Research notes',
         gizmo_id: sourceProject,
         is_archived: false,
       }] : [],
@@ -152,7 +156,7 @@ const browser = await chromium.launch({
   headless: true,
 });
 const context = await browser.newContext({
-  acceptDownloads: true, locale: 'fr-CA', viewport: { width: 1280, height: 1080 },
+  acceptDownloads: true, locale: 'en-CA', viewport: { width: 1280, height: 1080 },
 });
 const unexpectedTraffic = [];
 await context.route('**/*', async (route) => {
@@ -180,9 +184,21 @@ try {
 
   await shadow.locator('#launch').click();
   await shadow.locator('#selection-view').waitFor({ state: 'visible' });
-  assert.match(await shadow.locator('#heading').textContent(), /[A-Za-z]/);
-  assert.match(await shadow.locator('#version').textContent(), /nethercore\.dev/);
+  assert.equal((await shadow.locator('#heading').textContent())?.trim(), 'ThreadTrellis');
+  assert.doesNotMatch(await shadow.locator('#version').textContent() || '', /nethercore|mathieu\.pro/i);
   assert.equal(await shadow.locator('#projects-status').isHidden(), true);
+
+  const unlabeledButtons = await shadow.locator('button:visible').evaluateAll((buttons) => buttons
+    .filter((button) => !(button.textContent || '').trim() && !button.getAttribute('aria-label'))
+    .length);
+  assert.equal(unlabeledButtons, 0, 'Every visible button needs an accessible name');
+
+  await shadow.locator('#panel').press('Escape');
+  assert.equal(await shadow.locator('#panel').isHidden(), true, 'Escape closes the panel');
+  const focusedAfterEscape = await page.evaluate(() => document
+    .getElementById('chatgpt-project-shuttle-root')?.shadowRoot?.activeElement?.id);
+  assert.equal(focusedAfterEscape, 'launch', 'Closing the panel restores focus to its launcher');
+  await shadow.locator('#launch').click();
 
   await shadow.locator(`input[type="checkbox"][data-source-id="${sourceProject}"]`).check();
   await shadow.locator('#destination').click();
@@ -193,11 +209,23 @@ try {
   await shadow.locator('#preview').click();
   await shadow.locator('#summary').waitFor({ state: 'visible' });
   assert.match(await shadow.locator('#summary').textContent(), /1 conversation/);
-  assert.match(await shadow.locator('#samples').textContent(), /Notes de recherche/);
+  assert.match(await shadow.locator('#samples').textContent(), /Research notes/);
+  assert.doesNotMatch(await shadow.locator('#panel').textContent() || '', /\b(?:Choisir|Vérifier|Déplacer|Télécharger|projet de départ|Outil non officiel)\b/i);
+  assert.equal(await shadow.locator('#project-fields').isHidden(), true, 'Project fields fold after a successful preview');
+  assert.equal(await shadow.locator('#edit-selection').isVisible(), true, 'The compact review keeps an edit affordance');
+  assert.match(await shadow.locator('#selection-route').textContent(), /Research\s*→\s*Documentation/);
+
+  await shadow.locator('#edit-selection').click();
+  assert.equal(await shadow.locator('#project-fields').isVisible(), true, 'Edit projects restores the project controls');
+  assert.equal(await shadow.locator('#summary').isVisible(), true, 'Editing projects does not discard the existing preview');
+  await shadow.locator('#preview').click();
+  await shadow.locator('#project-fields').waitFor({ state: 'hidden' });
   if (screenshotDirectory) {
     await mkdir(screenshotDirectory, { recursive: true });
-    await shadow.locator('#samples-label').click();
-    await shadow.locator('#panel').screenshot({ path: path.join(screenshotDirectory, 'preview.png') });
+    await shadow.locator('#panel').screenshot({
+      ...screenshotOptions,
+      path: path.join(screenshotDirectory, 'preview.png'),
+    });
   }
 
   const patchesBeforeSyntheticClick = requestLog.filter((entry) => entry.method === 'PATCH').length;
@@ -209,18 +237,29 @@ try {
     'A synthetic click must not authorize a write',
   );
 
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await shadow.locator('#test').click();
+  await page.waitForTimeout(100);
+  assert.equal(
+    requestLog.filter((entry) => entry.method === 'PATCH').length,
+    patchesBeforeSyntheticClick,
+    'Canceling the confirmation must not write',
+  );
+  assert.equal(await shadow.locator('#summary').isVisible(), true, 'The preview stays available after cancellation');
+
   page.once('dialog', (dialog) => dialog.accept());
   await shadow.locator('#test').click();
   await shadow.locator('#checkpoint-title').waitFor({ state: 'visible' });
   await page.waitForFunction(() => {
     const hostElement = document.getElementById('chatgpt-project-shuttle-root');
-    return hostElement?.shadowRoot?.getElementById('checkpoint-title')?.textContent?.includes('terminé');
+    return /complete/i.test(hostElement?.shadowRoot?.getElementById('checkpoint-title')?.textContent || '');
   }, null, { timeout: 15_000 });
 
   assert.equal(currentProject, destinationProject);
   assert.equal(requestLog.filter((entry) => entry.method === 'PATCH').length, 1);
   assert.match(await shadow.locator('#progress-count').textContent(), /1 \/ 1/);
-  assert.match(await shadow.locator('#phase').textContent(), /terminé/i);
+  assert.match(await shadow.locator('#phase').textContent(), /(?:complete|done)/i);
+  assert.doesNotMatch(await shadow.locator('#panel').textContent() || '', /\b(?:terminé|vérifiée|Déplacer|Télécharger|À propos)\b/i);
 
   const checkpoint = await page.evaluate(() => {
     const key = Object.keys(localStorage).find((candidate) => candidate.includes('checkpoint'));
@@ -231,18 +270,54 @@ try {
   assert.equal(checkpoint.done.length, 1);
   assert.equal(checkpoint.done[0].proof, 'structure');
   if (screenshotDirectory) {
-    await shadow.locator('#panel').screenshot({ path: path.join(screenshotDirectory, 'completed.png') });
+    await shadow.locator('#panel').screenshot({
+      ...screenshotOptions,
+      path: path.join(screenshotDirectory, 'completed.png'),
+    });
   }
 
   assert.deepEqual(unexpectedTraffic, [], 'The smoke test observed traffic outside the local mock origin');
   assert.deepEqual(consoleErrors, [], 'The page emitted console or runtime errors');
   assert.equal(requestLog.some((entry) => entry.pathname === '/favicon.ico'), false);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const mobilePanel = await shadow.locator('#panel').boundingBox();
-  assert.ok(mobilePanel, 'Expected the panel to be visible at the mobile viewport');
-  assert.ok(mobilePanel.x >= 0 && mobilePanel.y >= 0, 'The mobile panel starts outside the viewport');
-  assert.ok(mobilePanel.x + mobilePanel.width <= 390.5, 'The mobile panel overflows horizontally');
-  assert.ok(mobilePanel.y + mobilePanel.height <= 844.5, 'The mobile panel overflows vertically');
+  currentProject = sourceProject;
+  const mobileContext = await browser.newContext({
+    locale: 'en-CA',
+    viewport: { width: 390, height: 844 },
+    screen: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await mobileContext.route('**/*', async (route) => {
+    if (route.request().url().startsWith(`${origin}/`)) await route.continue();
+    else await route.abort('blockedbyclient');
+  });
+  try {
+    const mobilePage = await mobileContext.newPage();
+    await mobilePage.goto(origin, { waitUntil: 'networkidle' });
+    const mobileHost = mobilePage.locator('#chatgpt-project-shuttle-root');
+    await mobileHost.locator('#launch').tap();
+    await mobileHost.locator('#selection-view').waitFor({ state: 'visible' });
+    await mobileHost.locator(`input[type="checkbox"][data-source-id="${sourceProject}"]`).tap();
+    assert.equal(await mobileHost.locator(`input[data-source-id="${sourceProject}"]`).isChecked(), true);
+
+    const mobilePanel = await mobileHost.locator('#panel').boundingBox();
+    assert.ok(mobilePanel, 'Expected the panel to be visible at the mobile viewport');
+    assert.ok(mobilePanel.x >= 0 && mobilePanel.y >= 0, 'The mobile panel starts outside the viewport');
+    assert.ok(mobilePanel.x + mobilePanel.width <= 390.5, `The mobile panel overflows horizontally: ${JSON.stringify(mobilePanel)}`);
+    assert.ok(mobilePanel.y + mobilePanel.height <= 844.5, `The mobile panel overflows vertically: ${JSON.stringify(mobilePanel)}`);
+    const overflow = await mobileHost.locator('#panel').evaluate((panel) => panel.scrollWidth - panel.clientWidth);
+    assert.ok(overflow <= 1, `The mobile panel has ${overflow}px of horizontal overflow`);
+
+    const touchTargets = await mobileHost.locator('button:visible').evaluateAll((buttons) => buttons.map((button) => ({
+      text: (button.textContent || button.getAttribute('aria-label') || '').trim(),
+      width: button.getBoundingClientRect().width,
+      height: button.getBoundingClientRect().height,
+    })));
+    const undersized = touchTargets.filter((target) => target.width < 40 || target.height < 40);
+    assert.deepEqual(undersized, [], `Visible mobile buttons should be at least 40px: ${JSON.stringify(undersized)}`);
+  } finally {
+    await mobileContext.close();
+  }
 
   console.log(JSON.stringify({
     result: 'passed',
@@ -251,14 +326,16 @@ try {
     patchRequests: 1,
     unexpectedTraffic,
     verified: [
-      'French UI project loading',
+      'English-only project loading and operation copy',
       'source and destination selection',
       'conversation preview',
+      'compact review and reversible project editing',
       'untrusted synthetic click rejected',
+      'canceled confirmation rejected without losing the preview',
       'trusted one-conversation move',
       'post-write structure verification',
       'durable completion checkpoint',
-      '390 x 844 viewport fit',
+      'touch interaction and 390 x 844 viewport fit',
     ],
   }, null, 2));
 } finally {

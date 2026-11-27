@@ -1,11 +1,11 @@
 {
   "name": "threadtrellis",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Preview and move ChatGPT conversations between projects or back to general history.",
-  "author": "nethercore.dev",
-  "homepage": "https://nethercore.dev",
+  "author": "Mathieu Lapointe-Fiset",
+  "homepage": "https://github.com/MathieuLF/ThreadTrellis",
   "license": "MIT",
   "engines": { "node": ">=22" },
   "scripts": {

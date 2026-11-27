@@ -256,7 +256,7 @@ test('account drift after preview prevents checkpoint creation and PATCH', async
   fixture.setAccount('account-two');
 
   assert.equal(await fixture.controller.run(), false);
-  assert.match(fixture.controller.state.lastError, /compte|espace/i);
+  assert.match(fixture.controller.state.lastError, /account|workspace/i);
   assert.equal(fixture.controller.state.job, null);
   assert.equal(fixture.storage.getItem(CHECKPOINT_KEY), null);
   assert.equal(patchCalls(fixture).length, 0);
@@ -272,7 +272,7 @@ test('a preview that expires while confirmation is open cannot create a checkpoi
   await prepare(fixture);
 
   assert.equal(await fixture.controller.run(), false);
-  assert.match(fixture.controller.state.lastError, /prévisualisation.*expir/i);
+  assert.match(fixture.controller.state.lastError, /preview.*expir/i);
   assert.equal(fixture.controller.state.job, null);
   assert.equal(fixture.storage.getItem(CHECKPOINT_KEY), null);
   assert.equal(patchCalls(fixture).length, 0);
@@ -295,7 +295,7 @@ test('a checkpoint conflict discovered during preflight prevents PATCH', async (
   await prepare(fixture);
 
   assert.equal(await fixture.controller.run(), false);
-  assert.match(fixture.controller.state.lastError, /autre onglet|suivi a changé/i);
+  assert.match(fixture.controller.state.lastError, /another tab|checkpoint changed/i);
   assert.equal(patchCalls(fixture).length, 0);
 });
 
@@ -318,7 +318,7 @@ test('a conflict during PATCH pacing leaves the operation prepared and unsent', 
   assert.equal(conflictInjected, true);
   assert.equal(patchCalls(fixture).length, 0);
   assert.equal(fixture.controller.state.job.inFlight?.phase, 'prepared');
-  assert.match(fixture.controller.state.lastError, /autre onglet|suivi a changé/i);
+  assert.match(fixture.controller.state.lastError, /another tab|checkpoint changed/i);
 });
 
 test('a repeated conversation cursor rejects the preview without a partial inventory', async () => {
@@ -338,7 +338,7 @@ test('a repeated conversation cursor rejects the preview without a partial inven
   assert.equal(fixture.controller.setSelection({ mode: 'merge', sources: [SOURCE], destination: DESTINATION }), true);
 
   assert.equal(await fixture.controller.preview(), false);
-  assert.match(fixture.controller.state.lastError, /pagination.*répète/i);
+  assert.match(fixture.controller.state.lastError, /pagination.*repeated/i);
   assert.equal(fixture.controller.state.previewReady, false);
   assert.deepEqual(fixture.controller.state.inventory, []);
   assert.equal(patchCalls(fixture).length, 0);

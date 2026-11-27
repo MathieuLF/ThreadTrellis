@@ -18,7 +18,7 @@ npm test
 
 The server selects an available loopback port. The test adapts the built userscript in memory for that local origin and shorter delays. It does not alter `dist/*.user.js`.
 
-The assertions cover project loading, source and destination selection, conversation preview, rejection of an untrusted synthetic write click, one user-authorized move, post-write verification, the durable completion checkpoint, absence of requests outside the local mock origin, and panel fit at a 390 by 844 viewport.
+The assertions cover English-only interface copy, accessible button names, project loading, source and destination selection, conversation preview, a canceled confirmation, rejection of an untrusted synthetic write click, one user-authorized move, post-write verification, the durable completion checkpoint, absence of requests outside the local mock origin, and touch interaction at a 390 by 844 viewport. Visible mobile buttons must provide a 40-pixel minimum target and the panel must not overflow horizontally.
 
 To regenerate the README screenshots, set an output directory before running the check:
 
